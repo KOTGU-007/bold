@@ -1,0 +1,103 @@
+import csv
+from datetime import datetime
+
+# -------------------------------
+# Partner Configuration
+# -------------------------------
+PARTNER_CONFIG = {
+    "acme": {
+        "file_path": "acme.txt",
+        "delimiter": "|",
+        "partner_code": "ACME",
+        "column_mapping": {
+            "MBI": "external_id",
+            "FNAME": "first_name",
+            "LNAME": "last_name",
+            "DOB": "dob",
+            "EMAIL": "email",
+            "PHONE": "phone"
+        }
+    },
+    "bettercare": {
+        "file_path": "bettercare.csv",
+        "delimiter": ",",
+        "partner_code": "BETTERCARE",
+        "column_mapping": {
+            "subscriber_id": "external_id",
+            "first_name": "first_name",
+            "last_name": "last_name",
+            "date_of_birth": "dob",
+            "email": "email",
+            "phone": "phone"
+        }
+    }
+}
+
+# -------------------------------
+# Helper Functions
+# -------------------------------
+def format_dob(value):
+    for fmt in ("%m/%d/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(value, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def format_phone(value):
+    digits = "".join(filter(str.isdigit, value))
+    if len(digits) == 10:
+        return f"{digits[:3]}-{digits[3:6]}-{digits[6:]}"
+    return value
+
+
+# -------------------------------
+# Core Ingestion Logic
+# -------------------------------
+def ingest_partner(partner_name):
+    config = PARTNER_CONFIG[partner_name]
+    results = []
+
+    with open(config["file_path"], newline="") as f:
+        reader = csv.DictReader(f, delimiter=config["delimiter"])
+        for row in reader:
+            record = {}
+
+            # Column mapping
+            for src_col, target_col in config["column_mapping"].items():
+                record[target_col] = row.get(src_col)
+
+            # Validation
+            if not record.get("external_id"):
+                continue
+
+            # Transformations
+            record["first_name"] = record["first_name"].title()
+            record["last_name"] = record["last_name"].title()
+            record["email"] = record["email"].lower()
+            record["dob"] = format_dob(record["dob"])
+            record["phone"] = format_phone(record["phone"])
+            record["partner_code"] = config["partner_code"]
+
+            results.append(record)
+
+    return results
+
+
+# -------------------------------
+# Pipeline Execution
+# -------------------------------
+def main():
+    unified_data = []
+
+    for partner in PARTNER_CONFIG:
+        unified_data.extend(ingest_partner(partner))
+
+    # Output result
+    for row in unified_data:
+        print(row)
+
+
+if __name__ == "__main__":
+    main()
